@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Gegenfrage</title><link rel="icon" href="/symbol.png">
+<style>
+:root{color-scheme:dark;--hell:#f7f8ff;--leise:#b4beea;--show:"Bahnschrift","DIN Alternate","Arial Narrow",sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:linear-gradient(90deg,#050817e6,#05081755 55%,#050817aa),url(/studio.jpg) center/cover fixed #050817;color:var(--hell);font:17px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;align-items:center}
+main{width:min(1180px,100%);margin:auto;padding:32px 28px;display:grid;grid-template-columns:1fr 400px;gap:70px;align-items:center}
+img{width:100%;max-width:600px;filter:drop-shadow(0 16px 30px #000c)}
+h1{font:700 34px/1.1 var(--show);margin:0 0 18px}
+form{display:grid;gap:14px}label{display:grid;gap:5px;font-weight:600;color:var(--leise)}
+input{font:500 19px/1.2 inherit;font-size:19px;color:var(--hell);background:#0b1236;border:1.5px solid #3a4b99;border-radius:10px;padding:12px 15px;width:100%}input:focus{outline:none;border-color:#ffb52e}
+button,.knopf{font:700 20px/1.1 var(--show);color:var(--hell);background:#233079;border:0;border-radius:12px;padding:15px 24px;cursor:pointer;text-decoration:none;text-align:center;display:block}
+button:hover,.knopf:hover{filter:brightness(1.15)}button:disabled{opacity:.45;cursor:default;filter:none}:focus-visible{outline:3px solid #9db4ff;outline-offset:3px}
+.gold{background:linear-gradient(#ffd978,#f59a1c);color:#2a1300;box-shadow:inset 0 2px 0 #fff9,inset 0 -4px 0 #a04c0055,0 8px 22px #0008}
+.text{background:none;font:500 15px "Segoe UI",sans-serif;color:var(--leise);padding:6px;text-decoration:underline;display:inline}
+.wege{display:grid;gap:12px;margin-bottom:16px}p{margin:0 0 16px}small{color:var(--leise);display:block;font-size:14px;margin-top:8px}
+#fehler{background:#6b1a2b;border-radius:10px;padding:10px 15px;margin:0 0 14px}
+@media (max-width:900px){main{grid-template-columns:1fr;gap:26px;max-width:480px}img{max-width:320px}}
+</style></head><body><main><div><img src="/logo.png" alt="Gegenfrage"></div><section>
+<p id="fehler" role="alert" hidden></p>
+<div id="rein" hidden><h1 id="titel">Mitspielen</h1><form><label>Name<input id="name" maxlength="18" autocomplete="username" required></label><label>Passwort<input id="pw" type="password" minlength="8" maxlength="200" required></label><button class="gold" id="ab">Registrieren</button></form><button class="text" id="wechsel"></button><small id="daten">Gespeichert werden dein Name und dein Passwort, das Passwort nur verschlüsselt.</small></div>
+<div id="drin" hidden><h1 id="hallo"></h1><p id="stand"></p><div class="wege" id="wege"><button class="gold" id="los">Im Browser mitspielen</button><a class="knopf" id="laden" href="/Gegenfrage-Mitspielen.exe">App für Windows laden</a></div><button class="text" id="raus">Abmelden</button> <button class="text" id="weg">Konto löschen</button></div>
+</section></main><script>
+{
+const $ = i => document.getElementById(i), app = new URLSearchParams(location.search).has('app'); let neu = true, ich = null;
+const tu = async (p, d = {}) => { try { const r = await fetch('/api/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }); const j = await r.json(); $('fehler').hidden = !j.fehler; $('fehler').textContent = j.fehler || ''; return j; } catch { $('fehler').hidden = false; $('fehler').textContent = 'Keine Verbindung.'; return { fehler: 1 }; } };
+function zeigen() {
+  const an = ich && ich.name; $('rein').hidden = !!an; $('drin').hidden = !an;
+  if (!an) { $('titel').textContent = neu ? 'Registrieren' : 'Anmelden'; $('ab').textContent = neu ? 'Registrieren' : 'Anmelden'; $('wechsel').textContent = neu ? 'Ich habe schon ein Konto' : 'Neu registrieren'; $('pw').autocomplete = neu ? 'new-password' : 'current-password'; $('daten').hidden = !neu; return; }
+  $('hallo').textContent = 'Hallo ' + ich.name; const d = ich.status === 'dabei';
+  $('stand').textContent = !d ? ich.status === 'wartet' ? 'Deine Anmeldung ist da. Der Moderator muss dich noch annehmen.' : 'Du bist für diese Show nicht freigegeben.' : ich.offen ? 'Die Show ist offen.' : 'Du bist dabei. Sobald die Show öffnet, kommst du hier rein.';
+  $('wege').hidden = !d; $('los').disabled = !ich.offen; $('los').textContent = app ? 'Mitspielen' : 'Im Browser mitspielen'; $('laden').hidden = app || !/Windows/.test(navigator.userAgent);
+}
+async function holen() { try { ich = await (await fetch('/api/ich', { cache: 'no-store' })).json(); zeigen(); } catch { } }
+document.querySelector('form').onsubmit = async e => { e.preventDefault(); $('ab').disabled = true; const j = await tu(neu ? 'registrieren' : 'anmelden', { name: $('name').value, passwort: $('pw').value }); $('ab').disabled = false; if (j.fehler) return; $('pw').value = ''; ich = j; zeigen(); };
+$('wechsel').onclick = () => { neu = !neu; $('fehler').hidden = true; zeigen(); };
+$('los').onclick = async () => { const j = await tu('ticket'); if (j.url) location.href = j.url; };
+$('raus').onclick = async () => { await tu('abmelden'); neu = false; holen(); };
+$('weg').onclick = async () => { if (confirm('Dein Konto löschen? Danach musst du dich neu registrieren und wieder angenommen werden.')) { await tu('loeschen'); neu = true; holen(); } };
+holen(); setInterval(() => { if (!document.hidden && ich && ich.name) holen(); }, 5000);
+}
+</script></body></html>
