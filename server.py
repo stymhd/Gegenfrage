@@ -45,15 +45,18 @@ class Anfrage(BaseHTTPRequestHandler):
     def wer(self): return self.headers.get('Cf-Connecting-Ip') or self.client_address[0]
     def raus(self, code, daten, typ='application/json; charset=utf-8', kopf=()):
         self.send_response(code); self.send_header('Content-Type', typ); self.send_header('Content-Length', str(len(daten)))
-        for k, w in (('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'), ('X-Frame-Options', 'DENY'), ('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")) + tuple(kopf): self.send_header(k, w)
+        for k, w in (('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'), ('X-Frame-Options', 'DENY'), ('Strict-Transport-Security', 'max-age=31536000'), ('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")) + tuple(kopf): self.send_header(k, w)
         self.end_headers()
         if self.command != 'HEAD': self.wfile.write(daten)
     def json(self, d, code=200, kopf=()): self.raus(code, json.dumps(d, ensure_ascii=False).encode(), kopf=(('Cache-Control', 'no-store'),) + tuple(kopf))
     def konto(self):
         m = re.search(r'(?:^|;\s*)gf=([A-Za-z0-9_-]{20,80})', self.headers.get('Cookie', '')); t = merkmal(m.group(1)) if m else None
         return next((k for k in konten.values() if t in k['sitzungen']), None) if t else None
+    # Cloudflare sagt im Kopf Cf-Visitor, ob der Besucher verschlüsselt da ist. Unverschlüsselt gibt es nur die Weiterleitung.
+    def unverschluesselt(self): return '"http"' in self.headers.get('Cf-Visitor', '')
     def do_HEAD(self): self.do_GET()
     def do_GET(self):
+        if self.unverschluesselt(): return self.raus(301, b'', 'text/plain', (('Location', 'https://' + self.headers.get('Host', '') + self.path), ('Cache-Control', 'no-store')))
         p = self.path.split('?')[0]
         if p == '/api/lebt': return self.raus(200, b'ok', 'text/plain', (('Cache-Control', 'no-store'),))
         if p == '/api/ich':
@@ -67,6 +70,7 @@ class Anfrage(BaseHTTPRequestHandler):
             n = int(self.headers.get('Content-Length') or -1)
             if not 0 <= n <= 8192: self.close_connection = True; raise Fehler('Zu groß.', 413)
             roh = self.rfile.read(n)
+            if self.unverschluesselt(): raise Fehler('Nur verschlüsselt.', 403)
             if not self.headers.get('Content-Type', '').startswith('application/json'): raise Fehler('Nein.', 415)
             try: b = json.loads(roh)
             except ValueError: raise Fehler('Nein.')
